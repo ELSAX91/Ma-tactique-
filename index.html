@@ -1,0 +1,212 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101d32">
+<title>Ma Tactique</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101d32;color:white;font-family:Arial,sans-serif}
+header{text-align:center;padding:17px;font-size:25px;font-weight:bold}
+.workspace{display:flex;gap:5px;padding:5px;height:72vh;min-height:480px}
+.pitch{position:relative;flex:1;overflow:hidden;border:3px solid white;
+background:repeating-linear-gradient(0deg,#168b27 0px,#168b27 80px,#19972b 80px,#19972b 160px);
+touch-action:none}
+.line{position:absolute;border:2px solid white;pointer-events:none}
+.half{top:50%;width:100%;left:0}
+.circle{width:110px;height:110px;border-radius:50%;top:50%;left:50%;transform:translate(-50%,-50%)}
+.area1,.area2{width:65%;height:14%;left:17.5%}
+.area1{top:0;border-top:0}.area2{bottom:0;border-bottom:0}
+.goal1,.goal2{width:32%;height:6%;left:34%}
+.goal1{top:0;border-top:0}.goal2{bottom:0;border-bottom:0}
+.player{position:absolute;transform:translate(-50%,-50%);width:55px;text-align:center;z-index:3;touch-action:none}
+.player.selected{filter:drop-shadow(0 0 6px white)}
+.shirt{width:48px;height:52px;margin:auto;background:var(--c);
+clip-path:polygon(25% 0,40% 8%,60% 8%,75% 0,100% 20%,86% 40%,78% 32%,78% 100%,22% 100%,22% 32%,14% 40%,0 20%);
+display:flex;align-items:center;justify-content:center;
+font-size:27px;font-weight:bold;color:white;text-shadow:1px 2px 3px black;pointer-events:none}
+.name{background:#101010dd;border-radius:7px;padding:4px 2px;font-size:11px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bench{width:78px;flex-shrink:0;background:#102b22;border-radius:8px;padding:8px 3px;text-align:center}
+.bench h3{font-size:12px}
+.sub{margin:22px 0}
+.colors{display:flex;align-items:center;justify-content:space-around;gap:5px;margin:8px;padding:12px 5px;background:#0b1729;border-radius:12px}
+.color{width:32px;height:32px;border-radius:50%;border:2px solid white;flex-shrink:0}
+.color.active{outline:3px solid white;outline-offset:2px}
+.actions{display:flex;gap:4px;padding:5px}
+button{flex:1;background:#20344e;color:white;border:0;border-radius:7px;padding:12px 3px;font-weight:bold;font-size:11px}
+@media(max-width:380px){.bench{width:65px}.player{width:46px}.shirt{width:42px;height:46px}.color{width:27px;height:27px}}
+</style>
+</head>
+
+<body>
+<header>⚽ MA TACTIQUE</header>
+
+<div class="workspace">
+<div class="pitch" id="pitch">
+<div class="line half"></div>
+<div class="line circle"></div>
+<div class="line area1"></div>
+<div class="line area2"></div>
+<div class="line goal1"></div>
+<div class="line goal2"></div>
+</div>
+<aside class="bench">
+<h3>REMPLAÇANTS</h3>
+<div id="subs"></div>
+</aside>
+</div>
+
+<div class="colors">
+<span style="font-size:11px">Maillots</span>
+<div class="color active" style="background:#064dff" data-c="#064dff"></div>
+<div class="color" style="background:#ed2020" data-c="#ed2020"></div>
+<div class="color" style="background:#f5c400" data-c="#f5c400"></div>
+<div class="color" style="background:#24bd32" data-c="#24bd32"></div>
+<div class="color" style="background:#a020f0" data-c="#a020f0"></div>
+<div class="color" style="background:#ff8500" data-c="#ff8500"></div>
+<div class="color" style="background:white" data-c="#ffffff"></div>
+</div>
+
+<div class="actions">
+<button onclick="formation()">Formation</button>
+<button onclick="undo()">↶ Annuler</button>
+<button onclick="removePlayer()">Supprimer</button>
+<button onclick="resetGame()">Effacer</button>
+</div>
+
+<script>
+const pitch=document.getElementById("pitch");
+const initial=[
+[9,"Lucas",50,17],[11,"Mathis",17,32],
+[10,"Théo",83,32],[8,"Enzo",35,48],
+[6,"Romain",65,48],[5,"Antoine",50,62],
+[3,"Adam",13,78],[4,"Louis",37,80],
+[2,"Hugo",63,80],[7,"Baptiste",87,78],
+[1,"Tom",50,94]
+];
+
+let players=initial.map(p=>({n:p[0],name:p[1],x:p[2],y:p[3],c:"#064dff"}));
+let subs=[
+{n:12,name:"Maxime",c:"#24bd32"},
+{n:13,name:"Pierre",c:"#24bd32"},
+{n:14,name:"Alexis",c:"#24bd32"}
+];
+let selected=null,history=[],currentColor="#064dff";
+
+function save(){
+ history.push(JSON.stringify({players,subs}));
+ if(history.length>30)history.shift();
+}
+function persist(){
+ localStorage.setItem("tactique",JSON.stringify({players,subs}));
+}
+function draw(){
+ document.querySelectorAll(".player").forEach(e=>e.remove());
+ document.getElementById("subs").innerHTML="";
+
+ players.forEach((p,i)=>{
+  let el=document.createElement("div");
+  el.className="player"+(selected===i?" selected":"");
+  el.style.left=p.x+"%";
+  el.style.top=p.y+"%";
+  el.innerHTML=`<div class="shirt" style="--c:${p.c}">${p.n}</div><div class="name">${p.name}</div>`;
+  el.addEventListener("pointerdown",e=>dragStart(e,i));
+  el.querySelector(".name").addEventListener("click",e=>{
+   e.stopPropagation();
+   let name=prompt("Nom du joueur :",p.name);
+   if(name!==null&&name.trim()){
+    save();p.name=name.trim();draw();persist();
+   }
+  });
+  pitch.appendChild(el);
+ });
+
+ subs.forEach((p,i)=>{
+  let el=document.createElement("div");
+  el.className="sub";
+  el.innerHTML=`<div class="shirt" style="--c:${p.c}">${p.n}</div><div class="name">${p.name}</div>`;
+  el.querySelector(".name").onclick=()=>{
+   let name=prompt("Nom du remplaçant :",p.name);
+   if(name!==null&&name.trim()){save();p.name=name.trim();draw();persist();}
+  };
+  document.getElementById("subs").appendChild(el);
+ });
+}
+
+function dragStart(e,i){
+ e.preventDefault();
+ save();
+ selected=i;
+ const el=e.currentTarget;
+ el.setPointerCapture(e.pointerId);
+ const rect=pitch.getBoundingClientRect();
+
+ function move(ev){
+  const r=pitch.getBoundingClientRect();
+  players[i].x=Math.max(5,Math.min(95,(ev.clientX-r.left)/r.width*100));
+  players[i].y=Math.max(4,Math.min(96,(ev.clientY-r.top)/r.height*100));
+  el.style.left=players[i].x+"%";
+  el.style.top=players[i].y+"%";
+ }
+ function end(){
+  el.removeEventListener("pointermove",move);
+  el.removeEventListener("pointerup",end);
+  el.removeEventListener("pointercancel",end);
+  persist();
+ }
+ el.addEventListener("pointermove",move);
+ el.addEventListener("pointerup",end);
+ el.addEventListener("pointercancel",end);
+ drawSelection();
+}
+function drawSelection(){
+ document.querySelectorAll(".player").forEach((el,i)=>{
+  el.classList.toggle("selected",i===selected);
+ });
+}
+
+document.querySelectorAll(".color").forEach(el=>{
+ el.onclick=()=>{
+  currentColor=el.dataset.c;
+  document.querySelectorAll(".color").forEach(c=>c.classList.remove("active"));
+  el.classList.add("active");
+  save();
+  if(selected!==null)players[selected].c=currentColor;
+  else players.forEach(p=>p.c=currentColor);
+  draw();persist();
+ };
+});
+
+function undo(){
+ if(!history.length)return;
+ let old=JSON.parse(history.pop());
+ players=old.players;subs=old.subs;selected=null;
+ draw();persist();
+}
+function removePlayer(){
+ if(selected===null){alert("Sélectionne un joueur.");return;}
+ save();players.splice(selected,1);selected=null;draw();persist();
+}
+function formation(){
+ save();
+ players=initial.map(p=>({n:p[0],name:p[1],x:p[2],y:p[3],c:"#064dff"}));
+ selected=null;draw();persist();
+}
+function resetGame(){
+ if(!confirm("Effacer la composition ?"))return;
+ save();
+ players=initial.map(p=>({n:p[0],name:p[1],x:p[2],y:p[3],c:"#064dff"}));
+ selected=null;draw();persist();
+}
+
+try{
+ const data=JSON.parse(localStorage.getItem("tactique"));
+ if(data){players=data.players;subs=data.subs;}
+}catch(e){}
+draw();
+</script>
+</body>
+</html>
